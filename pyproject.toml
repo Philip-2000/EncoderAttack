@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+
+[project]
+name = "EncoderAttack"
+version = "0.1.0"
+description = "Internal library for XXX"
+readme = "README.md"
+requires-python = ">=3.10"
+
+dependencies = [
+    "torch==2.8.0",
+    "torchvision==0.23.0",
+    "diffusers==0.37.1",
+    "transformers==4.57.1",
+    "datasets==2.18.0",
+    "numpy==2.1.2",
+]
+
+authors = [
+    { name = "Philip-2000", email = "yueliang200024@gmail.com" }
+]
+
+
+[project.optional-dependencies]
+dev = [
+    "pytest"
+]
+
+
+# ======================
+# setuptools 配置
+# ======================
+
+[tool.setuptools]
+include-package-data = true
+
+
+[tool.setuptools.packages.find]
+where = ["."]
+exclude = ["tests*", "docs*", "encoderattack-docs*"]
+
+
+[tool.setuptools.package-data]
+EncoderAttack = ["*.json", "*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
