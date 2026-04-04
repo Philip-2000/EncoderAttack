@@ -1,9 +1,9 @@
 import os
-
+from ...data import SampleData, SampleDataset
 class AttackResults(list):
-    def __init__(self, attack_results_batch, sample_data):
-        self.attack_results_batch = attack_results_batch
-        self.sample_data = sample_data
+    def __init__(self, attack_results_batch : 'AttackResultsBatch', sample_data : SampleData):
+        self.attack_results_batch : 'AttackResultsBatch' = attack_results_batch
+        self.sample_data : SampleData = sample_data
         from . import AttackResult
         for _ in range(attack_results_batch.epochs): self.append(AttackResult(self, _, None, None, None, None))
     
@@ -34,11 +34,11 @@ class AttackResults(list):
     def evaluator(self):
         return self.attack_process.evaluator
 
-
+# from ..attack_process import AttackProcess
 class AttackResultsBatch(list):
-    def __init__(self, attack_process, sample_dataset):
-        self.attack_process = attack_process
-        self.sample_dataset = sample_dataset
+    def __init__(self, attack_process : 'AttackProcess', sample_dataset : SampleDataset):
+        self.attack_process : 'AttackProcess' = attack_process
+        self.sample_dataset : SampleDataset = sample_dataset
         for sample_data in self.sample_dataset:
             attack_results = AttackResults(self, sample_data)
             self.append(attack_results)

@@ -11,31 +11,27 @@ class AttackProcess():
         self.batch_size = batch_size
         
     def forward(self, sample_dataset_slice, generate_image=True, encode_image=True):
+        return self.generator.forward(sample_dataset_slice, self.encoder, generate_image, encode_image)
         start_latents = torch.cat([sample_data.start_latent for sample_data in sample_dataset_slice], dim=0)
         prompt_embeds = torch.cat([sample_data.prompt_embed for sample_data in sample_dataset_slice], dim=0)
         if generate_image:
             images = self.generator.generate(start_latents, prompt_embeds)
+        # print("type(images):", type(images), "images.shape:", images.shape, "images.dtype:", images.dtype, "images.min():", images.min().item(), "images.max():", images.max().item())
         if encode_image:
-            image_encodings = self.encoder.encode(images)
+            image_encodings = self.encoder.encode(images, dim_order="BCHW", data_range=(0, 1))
         return images, image_encodings, prompt_embeds, start_latents
         
 
     def attack(self, sample_dataset):
-        
-        
         
         #(0) 真实值筹备
             #(0.1) 图片加载，类别加载；即ImageNetImageDataset的功能
             #(0.2) 真实值特征提取；即encoder.encode_pil_image的功能
             #(0.3) 类别的文本编码准备好
         sample_dataset.encode_image(self.encoder)
-        try:
+        if hasattr(self.generator, 'encode_prompt'):
             sample_dataset.embed_text( self.generator.encode_prompt ) #(self.generator.text_embedder, self.generator.tokenizer))
-        except Exception as e:
-            print(f"Error during text embedding: {e}")
-            import traceback
-            traceback.print_exc()
-            raise ValueError("Failed to embed text. Please check if the text embedder is properly initialized and compatible with the dataset.")
+        
 
         from . import AttackResultsBatch
         attack_results_batch = AttackResultsBatch(self, sample_dataset)
@@ -58,11 +54,11 @@ class AttackProcess():
                 )
                 
                 for i in range(self.batch_size):
-                    attack_results_batch[batch_start_id+i][epoch_id].update(images[i], image_encodings[i], text_embeddings[i], noises[i])
+                    attack_results_batch[batch_start_id+i][epoch_id].update(images[i], image_encodings[i], text_embeddings[i] if text_embeddings is not None else None, noises[i])
                    
                 #(2.2) 计算损失 且 评价结果
                 for i in range(self.batch_size):
-                    self.evaluator.evaluate(attack_results_batch[batch_start_id+i][epoch_id])
+                    self.evaluator.evaluate(attack_results_batch[batch_start_id+i][epoch_id], sample_dataset)
                 
                 #(2.3) 反向传播
                 loss = torch.stack([attack_results_batch[batch_start_id+i][epoch_id].evaluate_result.result["image_embedding_loss"] for i in range(self.batch_size)]).mean()

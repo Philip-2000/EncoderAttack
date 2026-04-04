@@ -1,13 +1,12 @@
 class Experiment:
     def __init__(self, encoder_name="DinoEncoder", generator_name="DiffusionGenerator", **kwargs):
         import torch
-        device = "cuda" if torch.cuda.is_available() else "cpu"
         if encoder_name == "DinoEncoder":
             from EncoderAttack.encoder import DinoEncoder
-            self.encoder = DinoEncoder(device=device)
+            self.encoder = DinoEncoder()
         elif encoder_name == "PEEncoder":
             from EncoderAttack.encoder import PEEncoder
-            self.encoder = PEEncoder(device=device)
+            self.encoder = PEEncoder()
         else:
             raise ValueError(f"Unsupported encoder: {encoder_name}")
         
@@ -17,6 +16,9 @@ class Experiment:
             timesteps = kwargs.get("timesteps", 20)
             guidance_scale = kwargs.get("guidance_scale", 7.5)
             self.generator = DiffusionGenerator(timesteps=timesteps, guidance_scale=guidance_scale)
+        elif generator_name == "GanGenerator":
+            from EncoderAttack.generator import GanGenerator
+            self.generator = GanGenerator()
         else:
             raise ValueError(f"Unsupported generator: {generator_name}")
         
@@ -43,7 +45,6 @@ class Experiment:
             attack_results_batch = self.attack_process.attack(sample_dataset)
         else:
             from EncoderAttack.attack.attack_result.attack_results import AttackResultsBatch
-            import numpy as np
             attack_results_batch = AttackResultsBatch(self.attack_process, sample_dataset)
             try:
                 attack_results_batch.load()

@@ -1,8 +1,9 @@
 
 import torch
-
+from PIL import Image
+from .image_dataset import ImageDataset
 class SampleDataset(list):
-    def __init__(self, image_dataset, sample_data_per_image=8):
+    def __init__(self, image_dataset : ImageDataset, sample_data_per_image : int = 8):
         from . import SampleData
         self.image_dataset = image_dataset    
         for image_data in self.image_dataset:
@@ -10,19 +11,27 @@ class SampleDataset(list):
                 self.append(SampleData(image_data, len(self), self))
         self.sample_data_per_image = sample_data_per_image
 
-        self.start_latents=torch.randn(len(self), 4, 64, 64, device="cuda", requires_grad=True).to("cuda")
-        self.start_latents_optimizer=torch.optim.Adam([self.start_latents], lr=1e-3, betas=(0.9, 0.999), weight_decay=0.0)
+        self.random_status = None
     
-        self.prompt_embeds=torch.randn(len(self), 77, 768, device="cuda").to("cuda") * 0.01
-        self.prompt_embeds.requires_grad_(True)
-        self.prompt_embeds_optimizer=torch.optim.Adam([self.prompt_embeds], lr=1e-3, betas=(0.9, 0.999), weight_decay=0.0)
+    @property
+    def start_latents(self):
+        return self.random_status.start_latents if self.random_status and hasattr(self.random_status, "start_latents") else None
+    
+    @property
+    def prompt_embeds(self):
+        return self.random_status.prompt_embeds if self.random_status and hasattr(self.random_status, "prompt_embeds") else None
+    
+    @property
+    def gan_ws(self):
+        return self.random_status.gan_ws if self.random_status and hasattr(self.random_status, "gan_ws") else None
     
     def update(self, loss):
-        self.start_latents_optimizer.step()
-        self.start_latents_optimizer.zero_grad()
-        loss.backward()
-        self.prompt_embeds_optimizer.step()
-        self.prompt_embeds_optimizer.zero_grad()
+        self.random_status.update(loss)
+        # self.start_latents_optimizer.step()
+        # self.start_latents_optimizer.zero_grad()
+        # loss.backward()
+        # self.prompt_embeds_optimizer.step()
+        # self.prompt_embeds_optimizer.zero_grad()
         
     @property
     def label_list(self):
@@ -37,40 +46,19 @@ class SampleDataset(list):
         return self.image_dataset.images_per_label
     
     def encode_image(self, encoder):
-        for sample_data in self:
-            sample_data.encode_image(encoder)
+        for sample_data in self: sample_data.encode_image(encoder)
             
     def embed_text(self, embedder_tokenizer):
-        for sample_data in self:
-            sample_data.embed_text(embedder_tokenizer)
-        
+        for sample_data in self: sample_data.embed_text(embedder_tokenizer)
         self.image_dataset.embed_label(embedder_tokenizer)
 
     def initialize_noise(self, attack_process):
-        from tqdm import tqdm
-        
-        for image_start_id in tqdm(range(0,len(self),self.sample_data_per_image)):
-            
-            start_latents = torch.randn(attack_process.initial_rate*self.sample_data_per_image, 4, 64, 64, device="cuda", requires_grad=False).to("cuda")
-            prompt_embeds = torch.randn(attack_process.initial_rate*self.sample_data_per_image, 77, 768, device="cuda").to("cuda") * 0.01
-            prompt_embeds.requires_grad_(False)
-            
-            images = attack_process.generator.generate(start_latents, prompt_embeds)
-            image_encodings = attack_process.encoder.encode(images)
-
-            #find the "sample_data_per_image" noise and text_embedding that generate the closest image encoding to the real image encoding
-            real_image_encoding = attack_process.encoder.encode(self[image_start_id].image)
-            distances = [((image_encoding - real_image_encoding)**2).sum().item() for image_encoding in image_encodings]
-            closest_indices = sorted(range(len(distances)), key=lambda i: distances[i])[:self.sample_data_per_image]
-            
-            
-            for idx, closest_index in enumerate(closest_indices):
-                self.start_latents[image_start_id + idx].data.copy_(start_latents[closest_index].detach())
-                # self.start_latents[image_start_id + idx].requires_grad = True
-                self.prompt_embeds[image_start_id + idx].data.copy_(prompt_embeds[closest_index].detach())
-                # self.prompt_embeds[image_start_id + idx].requires_grad = True
-        
-        self.start_latents.requires_grad_(True)
-        self.prompt_embeds.requires_grad_(True)
-        self.start_latents_optimizer = torch.optim.Adam([self.start_latents], lr=1e-3, betas=(0.9, 0.999), weight_decay=0.0)
-        self.prompt_embeds_optimizer = torch.optim.Adam([self.prompt_embeds], lr=1e-3, betas=(0.9, 0.999), weight_decay=0.0)
+        if attack_process.generator.name.lower().find("diffusion") >= 0:
+            from .random_status import DiffusionStatus
+            self.random_status = DiffusionStatus(self)
+        elif attack_process.generator.name.lower().find("gan") >= 0:
+            from .random_status import GanStatus
+            self.random_status = GanStatus(self)
+        else:
+            raise ValueError(f"Unknown generator type: {attack_process.generator.name}")
+        self.random_status.initialize_noise(attack_process)

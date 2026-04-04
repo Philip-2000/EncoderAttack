@@ -1,40 +1,28 @@
 from PIL import Image
+import torch
 
 from EncoderAttack.encoder import encoder
+from .image_dataset import ImageDataset
 
 class ImageData:
-    def __init__(self, image: Image.Image, label: str, image_id: str, image_dataset = None):
-        self.image = image
-        self.label = label
-        self.label_text_embedding = None
-        self.image_id = image_id
-        self.image_encoding = None
+    def __init__(self, image: torch.Tensor, label: str, image_id: str, image_dataset: ImageDataset = None):
+        self.image: torch.Tensor = image #type: torch.Tensor, shape: (H, W, C), range: [0, 255]
+        # print(type(self.image), self.image.shape)
+        self.label: str = label
+        self.label_text_embedding: torch.Tensor = None
+        self.image_id: str = image_id
+        self.image_encoding: torch.Tensor = None
         self.dataset = image_dataset
     
     def encode_image(self, encoder):
         if self.image_encoding is None:
-            self.image_encoding = encoder.encode(self.image)
+            self.image_encoding = encoder.encode(self.image, dim_order="HWC", data_range=(0.0, 255.0))
 
     def embed_text(self, func):#embedder_tokenizer):
         self.label_text_embedding = func(prompt=self.label)[0]
-        return
-        if self.label_text_embedding is None:
-            """
-            inputs = tokenizer(["a photo of a cat", "a photo of a dog"], padding=True, return_tensors="pt")
-
-            outputs = model(**inputs)
-            last_hidden_state = outputs.last_hidden_state
-            pooled_output = outputs.pooler_output
-        """
-            embedder, tokenizer = embedder_tokenizer
-            inputs = tokenizer([self.label], padding=True, return_tensors="pt").to(embedder.device)
-        
-            self.label_text_embedding = embedder(**inputs).pooler_output #.last_hidden_state
-            
-
 
 class ImageNetImageData(ImageData):
-    def __init__(self, image: Image.Image, label: str, image_id: str, image_dataset = None):
+    def __init__(self, image: Image.Image, label: str, image_id: str, image_dataset: ImageDataset = None):
         super().__init__(image, label, image_id, image_dataset)
 
     @property

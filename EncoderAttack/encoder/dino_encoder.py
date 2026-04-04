@@ -4,21 +4,21 @@ import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 from transformers import AutoImageProcessor, AutoModel
-
+import PIL
 
 class DinoEncoder(Encoder):
     """DINOv3 image encoder wrapper.
 
     """
 
-    def __init__(self, device: torch.device, model_dir: str = None) -> None:
+    def __init__(self, model_dir: str = None) -> None:
         super().__init__()
         self.name = "DinoEncoder"
-        self.device = device
-        from . import dino_model_dir
+        from . import dino_model_dir, attack_device_str
         model_dir = model_dir or dino_model_dir
+        self.device = attack_device_str
         self.processor = AutoImageProcessor.from_pretrained(model_dir)
-        self.model = AutoModel.from_pretrained(model_dir).to(device)
+        self.model = AutoModel.from_pretrained(model_dir).to(attack_device_str)
         self.model.eval()
 
         for p in self.model.parameters():
@@ -38,54 +38,45 @@ class DinoEncoder(Encoder):
         self.register_buffer("mean", torch.tensor(mean).view(1, 3, 1, 1), persistent=False)
         self.register_buffer("std", torch.tensor(std).view(1, 3, 1, 1), persistent=False)
         
-        self.mean = self.mean.to(device)
-        self.std = self.std.to(device)
-
-    def preprocess_tensor(self, images) -> torch.Tensor:
-        #images is PIL.Image, should convert to tensor and preprocess.
-        if not isinstance(images, torch.Tensor):
-            if not (isinstance(images, list) or isinstance(images, torch.Tensor)): images = [images]
-            images = torch.stack([torch.from_numpy(np.array(image)).float() / 255.0 for image in images], dim=0).to(self.device)
-        x = (images + 1.0) * 0.5
-        x = x.clamp(0.0, 1.0)
+        self.mean = self.mean.to(attack_device_str)
+        self.std = self.std.to(attack_device_str)
         
-        # print(self.mean.shape, self.std.shape, x.shape)
-        #from B, H, W, C to B, C, H, W
-        if x.shape[3] == 3:
-            x = x.permute(0, 3, 1, 2)
-        elif x.shape[1] == 3:
-            pass
-        else:
-            raise ValueError(f"Unexpected image shape: {x.shape}")
-    
-        # print(self.mean.shape, self.std.shape, x.shape)
-        x = F.interpolate(x, size=self.image_size, mode="bicubic", align_corners=False)
-        
-        # print(self.mean.shape, self.std.shape, x.shape)
-        x = (x - self.mean) / self.std
-        return x
+        self.mean_list = [float(x) for x in mean]
+        self.std_list = [float(x) for x in std]
     
     def __call__(self, *args, **kwargs): #compatible with the other version of encoder.
         return self.encode(*args, **kwargs)
+    
+    def preprocess(self, images: torch.Tensor | list[torch.Tensor] | list[PIL.Image.Image] | PIL.Image.Image, dim_order: str, data_range: tuple, target_dim_order: str = "BCHW", target_data_range: tuple = (0.0, 1.0)) -> torch.Tensor:
+        #images: type=type(images); dim_order=dim_order; data_range=data_range; device=device
+        image_data_torch, dim_order, data_range = self.unify_format(images, dim_order, data_range)
+        #image_data_torch: type=torch.Tensor; dim_order=dim_order; data_range=data_range; device=device
+        image_data_torch = self.unify_dim_range(image_data_torch, dim_order, data_range, target_dim_order=target_dim_order, target_data_range=target_data_range)
+        #image_data_torch: type=torch.Tensor; dim_order="BCHW"; data_range=(0.0, 1.0); device=device
+        
+        image_data_torch = F.interpolate(image_data_torch, size=self.image_size, mode="bicubic", align_corners=False)
+        
+        image_data_torch = (image_data_torch - self.mean) / self.std
+        image_data_torch = image_data_torch.to(self.device)
+        return image_data_torch
 
-    def encode(self, images: torch.Tensor) -> torch.Tensor:
-        """Return image embedding with shape [B, D]."""
-        pixel_values = self.preprocess_tensor(images)
-        outputs = self.model(pixel_values=pixel_values)
 
-        if hasattr(outputs, "pooler_output") and outputs.pooler_output is not None:
-            return outputs.pooler_output
-
-        # CLS token fallback for ViT-like backbones.
-        return outputs.last_hidden_state[:, 0, :]
-
-    # @torch.no_grad()
-    # def encode_pil_image(self, pil_image) -> torch.Tensor:
-    #     """Encode one PIL image for target feature extraction."""
-    #     inputs = self.processor(images=pil_image, return_tensors="pt")
-    #     pixel_values = inputs["pixel_values"].to(self.device)
-    #     outputs = self.model(pixel_values=pixel_values)
-
-    #     if hasattr(outputs, "pooler_output") and outputs.pooler_output is not None:
-    #         return outputs.pooler_output
-    #     return outputs.last_hidden_state[:, 0, :]
+    def encode(self, images : torch.Tensor | list[torch.Tensor] | list[PIL.Image.Image] | PIL.Image.Image,
+               dim_order : str,
+               data_range : tuple,
+               target_dim_order: str = "BCHW",
+               target_data_range: tuple = (0.0, 1.0)):
+        single = (type(images) == PIL.Image.Image) or (isinstance(images, torch.Tensor) and len(images.shape) == 3)
+        
+        #images: type=type(images); dim_order=dim_order; data_range=data_range; device=device
+        image_data_torch = self.preprocess(images, dim_order, data_range, target_dim_order, target_data_range)
+        #image_data_torch: type=torch.Tensor; dim_order="BCHW"; data_range=(0.0, 1.0); device=device
+        
+        tokens = self.model(image_data_torch).pooler_output
+        # tokens: type=torch.Tensor; 
+        # print("type(tokens):", type(tokens), "tokens.shape:", tokens.shape, "tokens.dtype:", tokens.dtype)
+        if single: tokens = tokens[0]
+        # print("type(tokens):", type(tokens), "tokens.shape:", tokens.shape, "tokens.dtype:", tokens.dtype)
+        #tokens: type=torch.Tensor; dim_order=(D,) or (B, D); dtype=torch.float32
+        #D=384
+        return tokens

@@ -10,12 +10,13 @@ class DiffusionGenerator(Generator):
         super().__init__()
         self.name = "DiffusionGenerator"
         from diffusers import StableDiffusionPipeline
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        # device = "cuda" if torch.cuda.is_available() else "cpu"
+        from EncoderAttack import attack_device_str
         from . import diffusion_model_repo as DMR, diffusion_model_dir as DMD
         diffusion_model_repo = diffusion_model_repo if diffusion_model_repo is not None else DMR
         diffusion_model_dir = diffusion_model_dir if diffusion_model_dir is not None else DMD
 
-        pipe = StableDiffusionPipeline.from_pretrained(diffusion_model_repo, cache_dir=diffusion_model_dir).to(device)
+        pipe = StableDiffusionPipeline.from_pretrained(diffusion_model_repo, cache_dir=diffusion_model_dir).to(attack_device_str)
         
         
         from diffusers import DDIMScheduler
@@ -24,7 +25,7 @@ class DiffusionGenerator(Generator):
         self.unet = pipe.unet
         # self.text_embedder = pipe.text_encoder
         # self.tokenizer = pipe.tokenizer
-        self.encode_prompt = partial(pipe.encode_prompt, device=device, num_images_per_prompt=1, do_classifier_free_guidance=True)
+        self.encode_prompt = partial(pipe.encode_prompt, device=attack_device_str, num_images_per_prompt=1, do_classifier_free_guidance=True)
         self.vae = pipe.vae
         self.scheduler = scheduler
         self.scheduler.set_timesteps(timesteps) # 50 steps for generation, which is a good balance between speed and quality for our purpose.
@@ -56,3 +57,14 @@ class DiffusionGenerator(Generator):
         image = self.vae.decode(x / 0.18215).sample
         image = image.clamp(0, 1)
         return image
+    
+    def forward(self, sample_dataset_slice, encoder, generate_image=True, encode_image=True):
+        start_latents = torch.cat([sample_data.start_latent for sample_data in sample_dataset_slice], dim=0)
+        prompt_embeds = torch.cat([sample_data.prompt_embed for sample_data in sample_dataset_slice], dim=0)
+        if generate_image:
+            images = self.generate(start_latents, prompt_embeds)
+        # print("type(images):", type(images), "images.shape:", images.shape, "images.dtype:", images.dtype, "images.min():", images.min().item(), "images.max():", images.max().item())
+        if encode_image:
+            image_encodings = encoder.encode(images, dim_order="BCHW", data_range=(0, 1))
+        return images, image_encodings, prompt_embeds, start_latents
+        

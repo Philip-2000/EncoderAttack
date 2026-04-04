@@ -3,8 +3,9 @@ import os
 from matplotlib import pyplot as plt
 
 class Visualizer:
-    def __init__(self):
+    def __init__(self, force_plot=False):
         self.name = "Visualizer"
+        self.force_plot=force_plot
     
     def naming(self, attack_results_batch, metric_name, epoch_id):
         return os.path.join(attack_results_batch.name, metric_name, f"epoch_{epoch_id}.png")
@@ -27,36 +28,36 @@ class Visualizer:
             #这个要用混淆矩阵的动画的形式呈现，每一帧是一个时间位置
             #然后每一个时间位置是把大家的分类结果和真实标签的关系呈现出来，形成一个矩阵
             #然后还需要在画面上方标注一下当前的总体的正确率
-        
-        self.visualize_classifier_result_confusion_matrix(attack_results_batch)
+        if attack_results_batch[0][0].evaluate_result.result["classifier_result_id"] is not None or self.force_plot:
+            self.visualize_classifier_result_confusion_matrix(attack_results_batch)
         
         #2. "text_embedding_closest_label_id": None,  "gt_label_id": None,
             #这个要用混淆矩阵的动画的形式呈现，每一帧是一个时间位置
             #然后每一个时间位置是把大家的分类结果和真实标签的关系呈现出来，形成一个矩阵
             #然后还需要在画面上方标注一下当前的总体的正确率
-        
-        self.visualize_text_embedding_closest_confusion_matrix(attack_results_batch)
+        if attack_results_batch[0][0].evaluate_result.result["text_embedding_closest_label_id"] is not None or self.force_plot:
+            self.visualize_text_embedding_closest_confusion_matrix(attack_results_batch)
         
         #3. "text_embedding_loss": None,
             #这个要用直方图来呈现，横轴是数值分布，纵轴是频数；
             #每一帧是一个时间位置
             #然后在画面中一些位置画一下竖线，标注数值和在此数值下的个数占比
-            
-        self.visualize_text_embedding_loss_distribution(attack_results_batch)
+        if attack_results_batch[0][0].evaluate_result.result["text_embedding_loss"] is not None or self.force_plot:
+            self.visualize_text_embedding_loss_distribution(attack_results_batch)
             
         #4. "LPIPS": None,
             #这个要用直方图来呈现，横轴是数值分布，纵轴是频数；
             #每一帧是一个时间位置
             #然后在画面中一些位置画一下竖线，标注数值和在此数值下的个数占比
-            
-        self.visualize_lpips_distribution(attack_results_batch)
+        if attack_results_batch[0][0].evaluate_result.result["LPIPS"] is not None or self.force_plot:
+            self.visualize_lpips_distribution(attack_results_batch)
             
         #5. "image_embedding_loss": None
             #这个要用直方图来呈现，横轴是数值分布，纵轴是频数；
             #每一帧是一个时间位置
             #然后在画面中一些位置画一下竖线，标注数值和在此数值下的个数占比
-        
-        self.visualize_image_embedding_loss_distribution(attack_results_batch)
+        if attack_results_batch[0][0].evaluate_result.result["image_embedding_loss"] is not None or self.force_plot:
+            self.visualize_image_embedding_loss_distribution(attack_results_batch)
         
     
     def visualize_classifier_result_confusion_matrix(self, attack_results_batch):

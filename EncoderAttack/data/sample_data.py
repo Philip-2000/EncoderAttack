@@ -3,9 +3,7 @@ from . import ImageData
 class SampleData:
     def __init__(self, image_data, sample_id, sample_dataset = None):
         self.image_data = image_data
-        
         self.sample_id = sample_id
-        
         self.sample_dataset = sample_dataset
     
     @property
@@ -15,6 +13,10 @@ class SampleData:
     @property
     def prompt_embed(self):
         return self.sample_dataset.prompt_embeds[self.sample_id:self.sample_id+1] if self.sample_dataset else None
+
+    @property
+    def gan_w(self):
+        return self.sample_dataset.gan_ws[self.sample_id:self.sample_id+1] if self.sample_dataset else None
 
     @property
     def image(self):

@@ -1,14 +1,17 @@
 
+from ...evaluator.evaluator import EvaluateResult
+import os
+import torch
 class AttackResult():
-    def __init__(self, attack_results, epoch_id, noise, image, text_embedding, image_encoding):
-        self.epoch_id = epoch_id
-        self.noise = noise
-        self.image = image
-        self.text_embedding = text_embedding
-        self.image_encoding = image_encoding
+    def __init__(self, attack_results : 'AttackResults', epoch_id : int, noise : torch.Tensor, image : torch.Tensor, text_embedding : torch.Tensor, image_encoding : torch.Tensor):
+        self.epoch_id : int = epoch_id
+        self.noise : torch.Tensor = noise
+        self.image : torch.Tensor = image #type: torch.Tensor, shape: (H, W, C), range: [0, 255]
+        self.text_embedding : torch.Tensor = text_embedding
+        self.image_encoding : torch.Tensor = image_encoding
         
-        self.attack_results = attack_results
-        self.evaluate_result = None
+        self.attack_results : 'AttackResults' = attack_results
+        self.evaluate_result : EvaluateResult = None
     
     def to_dict(self):
         return {
