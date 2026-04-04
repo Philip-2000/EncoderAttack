@@ -32,8 +32,7 @@ class Evaluator:
         self.processor = AutoImageProcessor.from_pretrained(ResNet_repo_name, cache_dir=models_base_dir)
         self.resnet = ResNetForImageClassification.from_pretrained(ResNet_repo_name, cache_dir=models_base_dir).to(other_device_str)
         from lpips import LPIPS
-        self.lpips_model = LPIPS(net='alex', verbose=True, model_path=LPIPS_model_path).to(other_device_str)
-        
+        self.lpips_model = LPIPS(net='alex', verbose=False, model_path=LPIPS_model_path).to(other_device_str)        
 
     def evaluate(self, attack_result, sample_dataset):
         attack_result.evaluate_result = EvaluateResult()

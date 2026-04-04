@@ -19,7 +19,7 @@ class ImageData:
             self.image_encoding = encoder.encode(self.image, dim_order="HWC", data_range=(0.0, 255.0))
 
     def embed_text(self, func):#embedder_tokenizer):
-        self.label_text_embedding = func(prompt=self.label)[0]
+        self.label_text_embedding = func(prompt=self.label)[0].squeeze(0)
 
 class ImageNetImageData(ImageData):
     def __init__(self, image: Image.Image, label: str, image_id: str, image_dataset: ImageDataset = None):

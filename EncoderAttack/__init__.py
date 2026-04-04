@@ -1,7 +1,7 @@
 import os, torch
 from os.path import join as opj, exists as ope, dirname as opd, abspath as opa
 
-device_cnt=1
+device_cnt=torch.cuda.device_count()
 attack_device_str = "cuda:0" if torch.cuda.is_available() else "cpu"
 other_device_str = f"cuda:{device_cnt-1}" if torch.cuda.is_available() else "cpu"
 
