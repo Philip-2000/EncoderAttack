@@ -2,10 +2,11 @@ import torch
 from tqdm import tqdm
 
 class AttackProcess():
-    def __init__(self, encoder, generator, evaluator, epochs=100, initial_rate=4, batch_size=64, **kwargs):
+    def __init__(self, encoder, generator, evaluator, visualizer, epochs=100, initial_rate=4, batch_size=64, **kwargs):
         self.encoder = encoder
         self.generator = generator
         self.evaluator = evaluator
+        self.visualizer = visualizer
         self.epochs = epochs
         self.initial_rate = initial_rate
         self.batch_size = batch_size
@@ -13,7 +14,7 @@ class AttackProcess():
     def forward(self, sample_dataset_slice, generate_image=True, encode_image=True):
         return self.generator.forward(sample_dataset_slice, self.encoder, generate_image, encode_image)
 
-    def attack(self, sample_dataset):
+    def attack(self, sample_dataset, visualize=True):
         
         #(0) 真实值筹备
             #(0.1) 图片加载，类别加载；即ImageNetImageDataset的功能
@@ -51,6 +52,10 @@ class AttackProcess():
                 loss = torch.stack([attack_results_batch[batch_start_id+i][epoch_id].evaluate_result.result["image_embedding_loss"] for i in range(self.batch_size)]).mean()
                 
                 sample_dataset.update(loss)
+            
+            
+            if visualize: self.visualizer.visualize(attack_results_batch, epoch_id)
+            attack_results_batch.save_and_crash(epoch_id)
             
             print(f"Epoch {epoch_id}/{self.epochs} done.")
                 

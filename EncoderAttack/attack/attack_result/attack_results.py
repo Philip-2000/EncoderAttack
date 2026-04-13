@@ -1,4 +1,4 @@
-import os
+import os, torch
 from ...data import SampleData, SampleDataset
 class AttackResults(list):
     def __init__(self, attack_results_batch : 'AttackResultsBatch', sample_data : SampleData):
@@ -8,12 +8,43 @@ class AttackResults(list):
         for _ in range(attack_results_batch.epochs): self.append(AttackResult(self, _, None, None, None, None))
     
     @property
+    def sample_id(self):
+        return self.sample_data.sample_id
+    
+    # @property
+    # def file_name(self):
+    #     return f"{self.encoder.name}_{self.generator.name}_{self.evaluator.name}_attack_results_sample_{self.sample_id}.npz"
+    
+    @property
+    def file_name(self):
+        return f"{self.encoder.name}_{self.generator.name}_{self.evaluator.name}_attack_results_sample_{self.sample_id}.pt"    
+    
+    @property
+    def file_path(self):
+        from EncoderAttack import work_dir
+        return os.path.join(work_dir, "attack_results", self.file_name)
+    
+    @property
     def attack_process(self):
         return self.attack_results_batch.attack_process
     
-    
     def to_dict(self):
         return [attack_result.to_dict() for attack_result in self]
+    
+    def save_npz(self):
+        from numpy import savez_compressed
+        data = self.to_dict()
+        file_path = self.file_path
+        savez_compressed(file_path, **data)
+    
+    def save_pt(self):
+        data = self.to_dict()
+        file_path = self.file_path
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        torch.save(data, file_path)
+    
+    def save(self):
+        return self.save_pt()
     
     def from_dict(self, data):
         attack_results_data = data
@@ -21,6 +52,20 @@ class AttackResults(list):
         for attack_result_data in attack_results_data:
             attack_result = AttackResult.from_dict(attack_result_data)
             self.append(attack_result)
+    
+    def load_npz(self):
+        from numpy import load
+        file_path = self.file_path
+        data = load(file_path, allow_pickle=True)
+        self.from_dict(data)
+        
+    def load_pt(self):
+        file_path = self.file_path
+        data = torch.load(file_path)
+        self.from_dict(data)
+    
+    def load(self):
+        return self.load_pt()
     
     @property
     def encoder(self):
@@ -58,7 +103,7 @@ class AttackResultsBatch(list):
 
     @property
     def file_name(self):
-        return f"{self.name}.npz"
+        return f"{self.name}.pt"
     
     def to_dict(self):
         return {
@@ -73,9 +118,15 @@ class AttackResultsBatch(list):
         data = self.to_dict()
         file_path = self.file_path
         savez_compressed(file_path, **data)
+        
+    def save_pt(self):
+        data = self.to_dict()
+        file_path = self.file_path
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        torch.save(data, file_path)
     
     def save(self):
-        return self.save_npz()
+        return self.save_pt()
     
     def from_dict(self, data):
         encoder_name = data["encoder_name"]
@@ -98,8 +149,13 @@ class AttackResultsBatch(list):
         data = load(file_path, allow_pickle=True)
         self.from_dict(data)
     
+    def load_pt(self):
+        file_path = self.file_path
+        data = torch.load(file_path)
+        self.from_dict(data)
+    
     def load(self):
-        return self.load_npz()
+        return self.load_pt()
     
     @property
     def epochs(self):
@@ -117,4 +173,8 @@ class AttackResultsBatch(list):
     def evaluator(self):
         return self.attack_process.evaluator
     
-    
+    def save_and_crash(self, epoch_id):
+        for attack_results in self:
+            attack_result = attack_results[epoch_id]
+            attack_result.save_and_crash()
+        torch.cuda.empty_cache()

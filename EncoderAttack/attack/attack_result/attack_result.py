@@ -13,15 +13,48 @@ class AttackResult():
         self.attack_results : 'AttackResults' = attack_results
         self.evaluate_result : EvaluateResult = None
     
+    @property
+    def sample_id(self):
+        return self.attack_results.sample_id
+    
+    # @property
+    # def file_name(self):
+    #     return f"{self.encoder.name}_{self.generator.name}_{self.evaluator.name}_attack_results_sample_{self.sample_id}_epoch_{self.epoch_id}.npz"
+    
+    @property
+    def file_name(self):
+        return f"{self.encoder.name}_{self.generator.name}_{self.evaluator.name}_attack_results_sample_{self.sample_id}_epoch_{self.epoch_id}.pt"
+    
+    @property
+    def file_path(self):
+        from EncoderAttack import work_dir
+        return os.path.join(work_dir, "attack_results", self.file_name)
+    
     def to_dict(self):
         return {
             "epoch_id": self.epoch_id,
-            "noise": self.noise,
-            "image": self.image,
-            "text_embedding": self.text_embedding,
-            "image_encoding": self.image_encoding,
+            "noise": self.noise.detach().cpu().numpy(),
+            "image": self.image.detach().cpu().numpy(),
+            "text_embedding": self.text_embedding.detach().cpu().numpy() if self.text_embedding is not None else None,
+            "image_encoding": self.image_encoding.detach().cpu().numpy(),
             "evaluate_result": self.evaluate_result.result if self.evaluate_result else None
         }
+        
+    def save_npz(self):
+        from numpy import savez_compressed
+        data = self.to_dict()
+        file_path = self.file_path
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        savez_compressed(file_path, **data)
+        
+    def save_pt(self):
+        data = self.to_dict()
+        file_path = self.file_path
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        torch.save(data, file_path)        
+        
+    def save(self):
+        return self.save_pt()
     
     def from_dict(self, data):
         self.epoch_id = data["epoch_id"]
@@ -33,10 +66,24 @@ class AttackResult():
         self.evaluate_result = EvaluateResult()
         if data["evaluate_result"] is not None: self.evaluate_result.from_dict(data["evaluate_result"])
 
-    def update(self, image, image_encoding, text_embedding, noise):
+    def load_npz(self):
+        from numpy import load
+        file_path = self.file_path
+        data = load(file_path, allow_pickle=True)
+        self.from_dict(data)
+    
+    def load_pt(self):
+        file_path = self.file_path
+        data = torch.load(file_path)
+        self.from_dict(data)
+    
+    def load(self):
+        return self.load_pt()
+
+    def update(self, image : torch.Tensor, image_encoding : torch.Tensor, text_embedding : torch.Tensor | None, noise : torch.Tensor):
         self.image = image
         self.image_encoding = image_encoding
-        self.text_embedding = text_embedding
+        self.text_embedding = text_embedding if text_embedding is not None else None
         self.noise = noise
 
     @property
@@ -95,4 +142,18 @@ class AttackResult():
     def evaluator(self):
         return self.attack_results.evaluator
         
+    def crash(self):
+        # crash the data, only preserve the path
+        # self.noise = None
+        del self.noise
+        # self.image = None
+        del self.image
+        # self.text_embedding = None
+        del self.text_embedding
+        # self.image_encoding = None
+        del self.image_encoding
         
+    
+    def save_and_crash(self):
+        self.save()
+        self.crash()

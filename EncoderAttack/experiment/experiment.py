@@ -28,7 +28,7 @@ class Experiment:
         self.visualizer = Visualizer()
         
         from EncoderAttack.attack.attack_process import AttackProcess
-        self.attack_process = AttackProcess(self.encoder, self.generator, self.evaluator, **kwargs)
+        self.attack_process = AttackProcess(self.encoder, self.generator, self.evaluator, self.visualizer, **kwargs)
         
         from EncoderAttack.data import SampleDataset, ImageNetImageDataset
         
@@ -50,5 +50,5 @@ class Experiment:
                 attack_results_batch.load()
             except:
                 attack_results_batch = self.attack_process.attack(sample_dataset)
-        self.visualizer.visualize(attack_results_batch)
+        # self.visualizer.visualize(attack_results_batch)
         return attack_results_batch
